@@ -6,6 +6,7 @@ import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native
 import { ScreenContainer } from "@/components/screen-container";
 import { Card, Icon, PageTitle } from "@/components/noor-ui";
 import { useNoor } from "@/lib/noor-provider";
+import { hasQiblaBearing } from "@/lib/qibla";
 
 type Coords = { latitude: number; longitude: number };
 const normalize = (degree: number) => ((degree % 360) + 360) % 360;
@@ -70,7 +71,7 @@ export default function QiblaScreen() {
           {bearing !== null ? <Text style={{ color: colors.primary, fontSize: 18, fontWeight: "800" }}>{bearing.toFixed(1)}° من الشمال</Text> : null}
           {bearing !== null && heading !== null ? <Text style={{ color: colors.muted, fontSize: 12 }}>اتجاه الهاتف: {heading.toFixed(0)}° • حرّك الهاتف أفقيًا لمعايرة البوصلة</Text> : null}
           {bearing !== null && Platform.OS === "web" ? <Text style={{ color: colors.muted, textAlign: "center", fontSize: 12, lineHeight: 19 }}>معاينة الويب لا توفر بوصلة موثوقة؛ السهم يمثل الاتجاه محسوبًا من الشمال، وليس اتجاه الهاتف الفعلي.</Text> : null}
-          {!bearing ? <Text style={{ color: colors.muted, textAlign: "center", lineHeight: 21 }}>{message}</Text> : null}
+          {!hasQiblaBearing(bearing) ? <Text style={{ color: colors.muted, textAlign: "center", lineHeight: 21 }}>{message}</Text> : null}
           <TouchableOpacity onPress={() => void locate()} disabled={busy} style={{ backgroundColor: colors.primary, borderRadius: 13, paddingHorizontal: 17, paddingVertical: 12 }}><Text style={{ color: "white", fontWeight: "800" }}>{busy ? "جارٍ تحديد الموقع…" : "حدّث الموقع والاتجاه"}</Text></TouchableOpacity>
           {coords ? <Text style={{ color: colors.muted, fontSize: 11 }}>الموقع المحفوظ: {coords.latitude.toFixed(4)}, {coords.longitude.toFixed(4)}</Text> : null}
         </Card>

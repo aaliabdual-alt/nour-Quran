@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { CalculationMethod, Coordinates, Prayer, PrayerTimes } from "adhan";
+import { Prayer } from "adhan";
 import { useEffect, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import Svg, { Defs, LinearGradient, Stop, Rect } from "react-native-svg";
 import { ScreenContainer } from "@/components/screen-container";
 import { useNoor } from "@/lib/noor-provider";
 import { Icon } from "@/components/noor-ui";
+import { createPrayerTimes, normalizeCalculationId } from "@/lib/prayer-calculations";
 
 const NEXT_PRAYERS = [
   ["الفجر", Prayer.Fajr], ["الظهر", Prayer.Dhuhr], ["العصر", Prayer.Asr], ["المغرب", Prayer.Maghrib], ["العشاء", Prayer.Isha],
@@ -34,15 +35,14 @@ export default function HomeScreen() {
         if (!location[1]) { setNextPrayer("حدّد موقعك في مواقيت الصلاة"); return; }
         const coords = JSON.parse(location[1]) as { latitude: number; longitude: number };
         if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) { setNextPrayer("حدّث موقعك في مواقيت الصلاة"); return; }
-        const methodKey = methodValue[1] && methodValue[1] in CalculationMethod ? methodValue[1] as keyof typeof CalculationMethod : "MuslimWorldLeague";
+        const methodId = normalizeCalculationId(methodValue[1]);
         const now = new Date();
-        const params = CalculationMethod[methodKey]();
-        const today = new PrayerTimes(new Coordinates(coords.latitude, coords.longitude), now, params);
+        const today = createPrayerTimes(coords, now, methodId);
         let upcoming = NEXT_PRAYERS.map(([label, prayer]) => ({ label, time: today.timeForPrayer(prayer) })).find((entry) => entry.time && entry.time.getTime() > now.getTime());
         if (!upcoming) {
           const tomorrow = new Date(now);
           tomorrow.setDate(tomorrow.getDate() + 1);
-          const nextDay = new PrayerTimes(new Coordinates(coords.latitude, coords.longitude), tomorrow, params);
+          const nextDay = createPrayerTimes(coords, tomorrow, methodId);
           upcoming = { label: "الفجر", time: nextDay.timeForPrayer(Prayer.Fajr) };
         }
         if (active && upcoming.time) setNextPrayer(`${upcoming.label} بعد ${countdownText(upcoming.time.getTime() - now.getTime())}`);

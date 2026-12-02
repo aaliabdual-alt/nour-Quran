@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RECITER_ID, RECITERS, getReciter, isReciterId } from "../constants/reciters";
-import { buildEveryAyahTracks, buildEveryAyahUrl, buildMp3QuranSurahUrl, buildOfflineTrackUris, expectedAudioTrackCount, getAyahCount, isCdnAudioUrl } from "../lib/audio-sources";
+import { buildEveryAyahTracks, buildEveryAyahUrl, buildFullSurahAudioUrl, buildMp3QuranSurahUrl, buildOfflineTrackUris, expectedAudioTrackCount, fetchAyahAudioTrack, getAyahCount, isCdnAudioUrl } from "../lib/audio-sources";
 
 describe("Quran audio reciters and sources", () => {
   it("keeps all eight requested reciters distinct and defaults to Alafasy", () => {
@@ -37,6 +37,30 @@ describe("Quran audio reciters and sources", () => {
     expect(expectedAudioTrackCount(1, "mp3quran.khalid")).toBe(1);
     expect(expectedAudioTrackCount(1, "everyayah.ghamadi")).toBe(7);
     expect(expectedAudioTrackCount(1, "everyayah.faresabbad")).toBe(7);
+  });
+
+  it("uses only verified full-surah URL templates and keeps the correct offline track count", () => {
+    expect(buildFullSurahAudioUrl(1, "ar.alafasy")).toBe("https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3");
+    expect(buildFullSurahAudioUrl(114, "ar.abdulbasitmurattal")).toBe("https://cdn.islamic.network/quran/audio-surah/128/ar.abdulbasitmurattal/114.mp3");
+    expect(buildFullSurahAudioUrl(1, "ar.abdurrahmaansudais")).toBe("https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/001.mp3");
+    expect(buildFullSurahAudioUrl(1, "ar.mahermuaiqly")).toBe("https://cdn.mp3quran.net/audio/maher-muaiqly/r1/001.mp3");
+    expect(buildFullSurahAudioUrl(1, "mp3quran.khalid")).toBe("https://cdn.mp3quran.net/audio/khalid-jalil/r1/001.mp3");
+    expect(expectedAudioTrackCount(2, "ar.alafasy")).toBe(1);
+    expect(expectedAudioTrackCount(2, "ar.abdulbasitmurattal")).toBe(1);
+    expect(expectedAudioTrackCount(2, "ar.abdurrahmaansudais")).toBe(1);
+    expect(expectedAudioTrackCount(2, "ar.mahermuaiqly")).toBe(1);
+    expect(expectedAudioTrackCount(2, "mp3quran.khalid")).toBe(1);
+    expect(expectedAudioTrackCount(2, "everyayah.ghamadi")).toBe(286);
+    expect(() => buildFullSurahAudioUrl(1, "everyayah.ghamadi")).toThrow("لا يتوفر رابط سورة كاملة");
+  });
+
+  it("keeps individual ayah playback separate from full-surah streams", async () => {
+    await expect(fetchAyahAudioTrack(1, 1, "everyayah.ghamadi")).resolves.toEqual({
+      uri: "https://everyayah.com/data/Ghamadi_40kbps/001001.mp3",
+      title: "الآية 1",
+    });
+    await expect(fetchAyahAudioTrack(1, 1, "mp3quran.khalid")).rejects.toThrow("السورة كاملة فقط");
+    await expect(fetchAyahAudioTrack(1, 8, "everyayah.ghamadi")).rejects.toThrow(RangeError);
   });
 
   it("allows audio only from the requested CDN and validates local file paths", () => {

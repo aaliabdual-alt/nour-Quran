@@ -1,13 +1,14 @@
 /* eslint-disable react-hooks/immutability -- expo-audio exposes loop and playbackRate as mutable player properties. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, LayoutChangeEvent, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 import { setAudioModeAsync, useAudioPlaylist, useAudioPlaylistStatus } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card, Icon, PageTitle } from "@/components/noor-ui";
 import { RECITERS, type ReciterId } from "@/constants/reciters";
 import { SURAHS } from "@/constants/surahs";
-import { buildOfflineTrackUris, expectedAudioTrackCount, fetchSurahAudioTracks, type RemoteAudioTrack } from "@/lib/audio-sources";
+import { buildOfflineTrackUris, expectedAudioTrackCount, fetchSurahAudioTracks, getAyahCount, type RemoteAudioTrack } from "@/lib/audio-sources";
 import { useNoor } from "@/lib/noor-provider";
 
 type OfflineManifest = { version: 1; reciterId: ReciterId; surah: number; trackCount: number };
@@ -23,8 +24,8 @@ async function readOfflineTracks(reciterId: ReciterId, surah: number): Promise<s
     const manifestInfo = await FileSystem.getInfoAsync(manifestUri);
     if (!manifestInfo.exists) return null;
     const manifest = JSON.parse(await FileSystem.readAsStringAsync(manifestUri)) as OfflineManifest;
-    const expectedCount = expectedAudioTrackCount(surah, reciterId);
-    if (manifest.version !== 1 || manifest.reciterId !== reciterId || manifest.surah !== surah || manifest.trackCount !== expectedCount) return null;
+    const allowedTrackCounts = new Set([expectedAudioTrackCount(surah, reciterId), getAyahCount(surah)]);
+    if (manifest.version !== 1 || manifest.reciterId !== reciterId || manifest.surah !== surah || !allowedTrackCounts.has(manifest.trackCount)) return null;
     const uris = buildOfflineTrackUris(directory, manifest.trackCount);
     const files = await Promise.all(uris.map((uri) => FileSystem.getInfoAsync(uri)));
     return files.every((file) => file.exists) ? uris : null;
@@ -35,8 +36,12 @@ async function readOfflineTracks(reciterId: ReciterId, surah: number): Promise<s
 
 export default function AudioScreen() {
   const { colors, reciterId, setReciterId } = useNoor();
+  const params = useLocalSearchParams<{ surah?: string }>();
+  const requestedSurah = Array.isArray(params.surah) ? params.surah[0] : params.surah;
+  const requestedSurahNumber = Number(requestedSurah);
+  const initialSurah = Number.isInteger(requestedSurahNumber) && requestedSurahNumber >= 1 && requestedSurahNumber <= SURAHS.length ? requestedSurahNumber : 1;
   const selectedReciter = useMemo(() => RECITERS.find((item) => item.id === reciterId) ?? RECITERS[0], [reciterId]);
-  const [surah, setSurah] = useState(1);
+  const [surah, setSurah] = useState(initialSurah);
   const [rate, setRate] = useState(1);
   const [repeat, setRepeat] = useState(false);
   const [sleepMinutes, setSleepMinutes] = useState(0);
@@ -52,6 +57,7 @@ export default function AudioScreen() {
   const playlist = useAudioPlaylist({ sources: [], updateInterval: 250, loop: "none" });
   const status = useAudioPlaylistStatus(playlist);
   const requestSequence = useRef(0);
+  const handledRouteSurah = useRef<number | null>(null);
   const currentKey = `${reciterId}:${surah}`;
   const surahName = SURAHS[surah - 1]?.[0] ?? "الفاتحة";
 
@@ -155,6 +161,19 @@ export default function AudioScreen() {
     }
   };
 
+  const loadSurahRef = useRef(loadSurah);
+  useEffect(() => {
+    loadSurahRef.current = loadSurah;
+  });
+
+  useEffect(() => {
+    if (!requestedSurah || !Number.isInteger(requestedSurahNumber) || requestedSurahNumber < 1 || requestedSurahNumber > SURAHS.length) return;
+    if (handledRouteSurah.current === requestedSurahNumber) return;
+    handledRouteSurah.current = requestedSurahNumber;
+    setSurah(requestedSurahNumber);
+    void loadSurahRef.current(requestedSurahNumber, true);
+  }, [requestedSurah, requestedSurahNumber]);
+
   const togglePlayback = () => {
     if (busy || downloadBusy) return;
     setNotice("");
@@ -196,6 +215,10 @@ export default function AudioScreen() {
   const seekToTrack = (locationX: number) => {
     if (!status.trackCount || !progressWidth) return;
     const ratio = Math.max(0, Math.min(0.999, locationX / progressWidth));
+    if (status.trackCount === 1 && status.duration > 0) {
+      void playlist.seekTo(ratio * status.duration).catch(() => undefined);
+      return;
+    }
     playlist.skipTo(Math.floor(ratio * status.trackCount));
   };
 
@@ -295,7 +318,7 @@ export default function AudioScreen() {
             </TouchableOpacity>
             <TouchableOpacity accessibilityLabel="السورة التالية" disabled={surah >= SURAHS.length || busy || downloadBusy} onPress={() => changeSurah(surah + 1)}><Icon name="arrow-back" color={surah >= SURAHS.length ? colors.muted : colors.primary} size={27} /></TouchableOpacity>
           </View>
-          {status.isBuffering ? <Text style={{ color: colors.muted, fontSize: 12 }}>جارٍ تحميل الآية التالية…</Text> : null}
+          {status.isBuffering ? <Text style={{ color: colors.muted, fontSize: 12 }}>جارٍ تحميل التلاوة…</Text> : null}
           {busy ? <Text style={{ color: colors.muted, fontSize: 12 }}>جارٍ تجهيز قائمة التلاوة…</Text> : null}
           {status.trackCount > 0 ? (
             <>
@@ -306,7 +329,7 @@ export default function AudioScreen() {
                   </View>
                 </TouchableOpacity>
               </View>
-              <Text style={{ color: colors.muted, fontSize: 11 }}>{selectedReciter.id === "mp3quran.khalid" ? `السورة كاملة • ${formatSeconds(status.currentTime)} / ${formatSeconds(status.duration)}` : `الآية ${Math.min(status.currentIndex + 1, status.trackCount)} من ${status.trackCount} • ${formatSeconds(status.currentTime)} / ${formatSeconds(status.duration)}`}</Text>
+              <Text style={{ color: colors.muted, fontSize: 11 }}>{status.trackCount === 1 ? `السورة كاملة • ${formatSeconds(status.currentTime)} / ${formatSeconds(status.duration)}` : `الآية ${Math.min(status.currentIndex + 1, status.trackCount)} من ${status.trackCount} • ${formatSeconds(status.currentTime)} / ${formatSeconds(status.duration)}`}</Text>
             </>
           ) : null}
           {notice ? <Text accessibilityRole="alert" style={{ color: notice === "تحقق من اتصالك" ? colors.accent : colors.muted, textAlign: "center", fontSize: 12, fontWeight: notice === "تحقق من اتصالك" ? "800" : "500" }}>{notice}</Text> : null}
