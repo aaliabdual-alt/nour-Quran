@@ -101,6 +101,17 @@ export default function HomeScreen() {
           </View>
         </TouchableOpacity>
 
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="فتح مشغل تلاوات القرآن" onPress={() => navigate("audio")} style={{ borderRadius: 18, padding: 15, backgroundColor: colors.card, flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: colors.background }}>
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", gap: 11 }}>
+            <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}><Icon name="headphones" color={colors.primary} size={22} /></View>
+            <View style={{ alignItems: "flex-end", gap: 3 }}>
+              <Text style={{ color: colors.text, fontWeight: "800", fontSize: 14 }}>استمع للقرآن</Text>
+              <Text style={{ color: colors.muted, fontSize: 11 }}>بث مباشر أو تنزيل اختياري للاستماع دون اتصال</Text>
+            </View>
+          </View>
+          <Icon name="chevron-left" color={colors.muted} size={19} />
+        </TouchableOpacity>
+
         <View style={{ flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", marginTop: 2 }}><Text style={{ color: colors.muted, fontSize: 12 }}>اذكر الله في كل حين</Text><Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>الوصول السريع</Text></View>
         <View style={{ flexDirection: "row-reverse", flexWrap: "wrap", gap: 10 }}>
           {quickItems.map((item) => <TouchableOpacity key={item.title} onPress={() => navigate(item.screen)} style={{ width: "48%", flexGrow: 1, minHeight: 94, borderRadius: 18, padding: 13, backgroundColor: colors.card, alignItems: "flex-end", justifyContent: "space-between" }}><Icon name={item.icon} color={item.color} size={22} /><View style={{ alignItems: "flex-end" }}><Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>{item.title}</Text><Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{item.subtitle}</Text></View></TouchableOpacity>)}
