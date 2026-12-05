@@ -24,8 +24,19 @@ export async function loadQuran() { return quran; }
 export async function loadAdhkar() { return adhkar; }
 export async function loadTafsir() { return tafsir; }
 export async function loadAsma() { return asma; }
-export type HadithImportState = { available: boolean; status: "ready" | "loading"; bukhari: unknown; muslim: unknown; message: string };
-async function fetchJson(url: string) { const response = await fetch(url); if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() as Promise<unknown>; }
+export type HadithImportState = { available: boolean; status: "ready" | "loading" | "error"; bukhari: unknown; muslim: unknown; message: string };
+const FETCH_TIMEOUT_MS = 10_000;
+async function fetchJson(url: string) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json() as Promise<unknown>;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 export async function loadHadith(): Promise<HadithImportState> {
   try { if (CACHE_FILE) { const info = await FileSystem.getInfoAsync(CACHE_FILE); if (info.exists) { const parsed = JSON.parse(await FileSystem.readAsStringAsync(CACHE_FILE)) as HadithImportState; if (parsed.available && parsed.status === "ready") return parsed; } } const cache = await AsyncStorage.getItem(CACHE_KEY); if (cache) { const parsed = JSON.parse(cache) as HadithImportState; if (parsed.available && parsed.status === "ready") return parsed; } } catch { /* use network */ }
   try {
@@ -37,7 +48,7 @@ export async function loadHadith(): Promise<HadithImportState> {
     if (CACHE_FILE) await FileSystem.writeAsStringAsync(CACHE_FILE, serialized).catch(() => undefined);
     await AsyncStorage.setItem(CACHE_KEY, serialized).catch(() => undefined);
     return result;
-  } catch { return { available: false, status: "loading", bukhari: null, muslim: null, message: String(hadithStatus.message ?? "جاري التحميل...") }; }
+  } catch { return { available: false, status: "error", bukhari: null, muslim: null, message: "تعذر تحميل بيانات الحديث. تحقق من اتصالك بالإنترنت ثم أعد المحاولة." }; }
 }
 
 /** Load the Forty Nawawi collection from a documented public JSON endpoint, cache it for offline use. */
@@ -56,7 +67,7 @@ export async function loadNawawi(): Promise<{ available: boolean; data: unknown;
       return { available: true, data, message: "تم استيراد البيانات وحفظ نسخة محلية", source };
     } catch { /* try next mirror */ }
   }
-  return { available: false, data: null, message: "جاري التحميل... تعذر الاتصال بمصادر الأربعين النووية. أعد المحاولة عند توفر الإنترنت." };
+  return { available: false, data: null, message: "تعذر الاتصال بمصادر الأربعين النووية. تحقق من الإنترنت ثم أعد المحاولة." };
 }
 export const learningContentSources = {
   nawawi: NAWAWI_SOURCES,
